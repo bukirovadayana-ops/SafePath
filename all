@@ -1,0 +1,1000 @@
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { Search, Plane, Heart, Shield, Star, Phone, Mail, MapPin, ExternalLink, LogOut, User as UserIcon } from "lucide-react";
+import { z } from "zod";
+import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
+import { TruncatedMarkdown } from "@/components/TruncatedMarkdown";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+
+import { supabase } from "@/integrations/supabase/client";
+import type { User, Session } from "@supabase/supabase-js";
+
+// Email validation schema
+const emailSchema = z.string()
+  .email({ message: "Please enter a valid email address" })
+  .min(5, { message: "Email is too short" })
+  .max(255, { message: "Email is too long" })
+  .toLowerCase()
+  .trim();
+
+const POPULAR_PROCEDURES = [
+  // Dental
+  "Dental Implants",
+  "Veneers",
+  "Root Canal",
+  "Teeth Whitening",
+  "All-on-4 Dental Implants",
+  "Full Mouth Reconstruction",
+  
+  // Cosmetic Surgery
+  "Rhinoplasty",
+  "Breast Augmentation",
+  "Liposuction",
+  "Tummy Tuck",
+  "Facelift",
+  "Brazilian Butt Lift",
+  "Mommy Makeover",
+  "Hair Transplant",
+  
+  // Orthopedic
+  "Knee Replacement",
+  "Hip Replacement",
+  "Spine Surgery",
+  "ACL Reconstruction",
+  "Shoulder Surgery",
+  
+  // Cardiac
+  "Heart Bypass Surgery",
+  "Heart Valve Replacement",
+  "Coronary Angioplasty",
+  
+  // Eye Surgery
+  "LASIK Eye Surgery",
+  "Cataract Surgery",
+  
+  // Weight Loss
+  "Gastric Sleeve",
+  "Gastric Bypass",
+  "Lap Band Surgery",
+  
+  // Cancer Treatment
+  "Cancer Treatment",
+  "Chemotherapy",
+  "Radiation Therapy",
+  
+  // Fertility
+  "IVF Treatment",
+  "Egg Freezing",
+  
+  // Other
+  "Gender Reassignment Surgery",
+  "Bariatric Surgery",
+  "Stem Cell Therapy"
+];
+
+const POPULAR_DESTINATIONS = [
+  "Thailand",
+  "Mexico",
+  "Turkey",
+  "India",
+  "Costa Rica",
+  "Colombia",
+  "Spain",
+  "UAE",
+  "South Korea",
+  "Malaysia",
+  "Hungary",
+  "Poland"
+];
+
+const POPULAR_CITIES = [
+  // USA Cities (by state)
+  "New York, NY", "Los Angeles, CA", "Chicago, IL", "Houston, TX", "Phoenix, AZ",
+  "Philadelphia, PA", "San Antonio, TX", "San Diego, CA", "Dallas, TX", "San Jose, CA",
+  "Austin, TX", "Jacksonville, FL", "Fort Worth, TX", "Columbus, OH", "Charlotte, NC",
+  "San Francisco, CA", "Indianapolis, IN", "Seattle, WA", "Denver, CO", "Washington, DC",
+  "Boston, MA", "El Paso, TX", "Nashville, TN", "Detroit, MI", "Oklahoma City, OK",
+  "Portland, OR", "Las Vegas, NV", "Memphis, TN", "Louisville, KY", "Baltimore, MD",
+  "Milwaukee, WI", "Albuquerque, NM", "Tucson, AZ", "Fresno, CA", "Mesa, AZ",
+  "Sacramento, CA", "Atlanta, GA", "Kansas City, MO", "Colorado Springs, CO", "Raleigh, NC",
+  "Miami, FL", "Long Beach, CA", "Virginia Beach, VA", "Omaha, NE", "Oakland, CA",
+  "Minneapolis, MN", "Tulsa, OK", "Tampa, FL", "Arlington, TX", "New Orleans, LA",
+  "Wichita, KS", "Cleveland, OH", "Bakersfield, CA", "Aurora, CO", "Anaheim, CA",
+  "Honolulu, HI", "Santa Ana, CA", "Riverside, CA", "Corpus Christi, TX", "Lexington, KY",
+  "Stockton, CA", "Henderson, NV", "Saint Paul, MN", "Cincinnati, OH", "Pittsburgh, PA",
+  "Greensboro, NC", "Anchorage, AK", "Plano, TX", "Lincoln, NE", "Orlando, FL",
+  "Irvine, CA", "Newark, NJ", "Durham, NC", "Chula Vista, CA", "Toledo, OH",
+  "Fort Wayne, IN", "St. Petersburg, FL", "Laredo, TX", "Jersey City, NJ", "Chandler, AZ",
+  "Madison, WI", "Lubbock, TX", "Scottsdale, AZ", "Reno, NV", "Buffalo, NY",
+  "Gilbert, AZ", "Glendale, AZ", "North Las Vegas, NV", "Winston-Salem, NC", "Chesapeake, VA",
+  "Norfolk, VA", "Fremont, CA", "Garland, TX", "Irving, TX", "Hialeah, FL",
+  "Richmond, VA", "Boise, ID", "Spokane, WA", "Baton Rouge, LA", "Tacoma, WA",
+  
+  // UK Cities
+  "London", "Manchester", "Birmingham", "Leeds", "Glasgow",
+  "Liverpool", "Newcastle", "Sheffield", "Bristol", "Edinburgh",
+  "Leicester", "Nottingham", "Coventry", "Belfast", "Cardiff",
+  "Bradford", "Stoke-on-Trent", "Wolverhampton", "Plymouth", "Southampton",
+  "Reading", "Derby", "Portsmouth", "Luton", "Preston",
+  "Aberdeen", "Dundee", "York", "Norwich", "Oxford",
+  "Cambridge", "Bath", "Exeter", "Brighton", "Bournemouth",
+  "Swindon", "Milton Keynes", "Northampton", "Ipswich", "Gloucester",
+  "Cheltenham", "Peterborough", "Lancaster", "Swansea", "Newport",
+  "Wrexham", "Bangor", "Inverness", "Perth", "Stirling",
+  
+  // Germany Cities
+  "Berlin", "Munich", "Hamburg", "Cologne", "Frankfurt",
+  "Stuttgart", "Düsseldorf", "Dortmund", "Essen", "Leipzig",
+  "Bremen", "Dresden", "Hanover", "Nuremberg", "Duisburg",
+  "Bochum", "Wuppertal", "Bielefeld", "Bonn", "Münster",
+  "Karlsruhe", "Mannheim", "Augsburg", "Wiesbaden", "Gelsenkirchen",
+  "Mönchengladbach", "Braunschweig", "Chemnitz", "Kiel", "Aachen",
+  "Halle", "Magdeburg", "Freiburg", "Krefeld", "Lübeck",
+  "Oberhausen", "Erfurt", "Mainz", "Rostock", "Kassel",
+  "Hagen", "Hamm", "Saarbrücken", "Mülheim", "Potsdam",
+  "Ludwigshafen", "Oldenburg", "Leverkusen", "Osnabrück", "Solingen"
+];
+
+interface Clinic {
+  name: string;
+  city: string;
+  country: string;
+  category: string;
+  accreditations: string[];
+  costRange: string;
+  summary: string;
+  website?: string;
+  citations: string[];
+}
+
+interface AftercareProvider {
+  name: string;
+  type: string;
+  phone?: string;
+  email?: string;
+  description: string;
+  rating?: number;
+  website?: string;
+  citations: string[];
+}
+
+type ConversationStage = 
+  | 'initial' 
+  | 'results' 
+  | 'askConnect' 
+  | 'collectingName' 
+  | 'collectingEmail' 
+  | 'collectingLocation' 
+  | 'collectingProcedure' 
+  | 'collectingConsent' 
+  | 'summary';
+
+interface LeadData {
+  name: string;
+  email: string;
+  location: string;
+  procedure: string;
+  consent: boolean;
+  leadId: string;
+}
+
+const Index = () => {
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  const { t } = useTranslation();
+  const [user, setUser] = useState<User | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+
+  // URL validation helper to prevent malicious protocols
+  const validateUrl = (url: string | undefined): string | null => {
+    if (!url || typeof url !== 'string') return null;
+    
+    try {
+      const parsed = new URL(url);
+      // Only allow http and https protocols
+      if (!['http:', 'https:'].includes(parsed.protocol)) {
+        return null;
+      }
+      return url;
+    } catch {
+      // Invalid URL format
+      return null;
+    }
+  };
+  const [procedure, setProcedure] = useState("");
+  const [country, setCountry] = useState("");
+  const [homeCity, setHomeCity] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [clinics, setClinics] = useState<Clinic[]>([]);
+  const [aftercareProviders, setAftercareProviders] = useState<AftercareProvider[]>([]);
+  
+  // Conversation state
+  const [conversationStage, setConversationStage] = useState<ConversationStage>('initial');
+  const [leadData, setLeadData] = useState<LeadData>({
+    name: '',
+    email: '',
+    location: '',
+    procedure: '',
+    consent: false,
+    leadId: ''
+  });
+  const [inputValue, setInputValue] = useState('');
+
+  // Auth state management
+  useEffect(() => {
+    // Set up auth state listener
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        setSession(session);
+        setUser(session?.user ?? null);
+      }
+    );
+
+    // Check for existing session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session);
+      setUser(session?.user ?? null);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    toast({
+      title: "Signed Out",
+      description: "You have been successfully signed out.",
+    });
+  };
+
+  const handleSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!procedure || !country || !homeCity) {
+      toast({
+        title: "Missing Information",
+        description: "Please fill in all fields",
+        variant: "destructive",
+      });
+      return;
+    }
+
+
+    setLoading(true);
+    setClinics([]);
+    setAftercareProviders([]);
+
+    try {
+      // Search for clinics
+      const clinicsPrompt = `Find 3-5 highly recommended medical clinics in ${country} that specialize in ${procedure}. Return the results as a JSON object with a "clinics" array. Each clinic should have: name (string), city (string), category (string like "Dental & Cosmetic", "Orthopedic", "General Surgery"), accreditations (array of strings like ["JCI", "ISO"]), costRange (string in USD like "$5,000-$15,000"), summary (string with 2-3 sentences about strengths, languages, facilities), and website (string with the clinic's official website URL). IMPORTANT: Return ONLY valid JSON, no markdown formatting.`;
+
+      const { data: clinicsData, error: clinicsError } = await supabase.functions.invoke('search-medical', {
+        body: { 
+          prompt: clinicsPrompt, 
+          type: 'clinics',
+          procedure,
+          country,
+          homeCity
+        }
+      });
+
+      if (clinicsError) {
+        throw new Error(clinicsError.message || "Failed to fetch clinics");
+      }
+
+      // Search for aftercare providers
+      const aftercarePrompt = `Find 3-5 verified aftercare providers in ${homeCity} that can provide post-operative care for patients who had ${procedure}. IMPORTANT: Focus on home healthcare services, private nursing agencies, medical aftercare services, and rehabilitation centers - NOT hospitals or surgical clinics. Return the results as a JSON object with a "providers" array. Each provider should have: name (string), type (string like "Private Nursing Service", "Home Healthcare Agency", "Medical Aftercare Service", "Post-Op Care Specialist"), phone (string, optional), email (string, optional), description (string with service details focusing on at-home or outpatient aftercare), rating (number, optional), and website (string with the provider's official website URL). IMPORTANT: Return ONLY valid JSON, no markdown formatting.`;
+
+      const { data: aftercareData, error: aftercareError } = await supabase.functions.invoke('search-medical', {
+        body: { 
+          prompt: aftercarePrompt, 
+          type: 'aftercare',
+          procedure,
+          country,
+          homeCity
+        }
+      });
+
+      if (aftercareError) {
+        throw new Error(aftercareError.message || "Failed to fetch aftercare providers");
+      }
+
+      // Parse the JSON responses
+      let parsedClinics: Clinic[] = [];
+      let parsedAftercare: AftercareProvider[] = [];
+
+      try {
+        const clinicsContent = clinicsData.choices[0].message.content;
+        // Remove markdown code blocks if present
+        const cleanedClinicsContent = clinicsContent
+          .replace(/```json\n?/g, "")
+          .replace(/```\n?/g, "")
+          .trim();
+        const clinicsJson = JSON.parse(cleanedClinicsContent);
+
+        parsedClinics = clinicsJson.clinics.map((clinic: any) => ({
+          ...clinic,
+          citations: clinicsData.citations || [],
+        }));
+      } catch (error) {
+        if (import.meta.env.DEV) {
+          console.error("Failed to parse clinics response:", error);
+        }
+        throw new Error("Failed to parse clinics data");
+      }
+
+      try {
+        const aftercareContent = aftercareData.choices[0].message.content;
+        // Remove markdown code blocks if present
+        const cleanedAftercareContent = aftercareContent
+          .replace(/```json\n?/g, "")
+          .replace(/```\n?/g, "")
+          .trim();
+        const aftercareJson = JSON.parse(cleanedAftercareContent);
+
+        parsedAftercare = aftercareJson.providers.map((provider: any) => ({
+          ...provider,
+          citations: aftercareData.citations || [],
+        }));
+      } catch (error) {
+        if (import.meta.env.DEV) {
+          console.error("Failed to parse aftercare response:", error);
+        }
+        throw new Error("Failed to parse aftercare data");
+      }
+
+      setClinics(parsedClinics);
+      setAftercareProviders(parsedAftercare);
+      setConversationStage('askConnect');
+
+      toast({
+        title: "Results Found",
+        description: `Found ${parsedClinics.length} clinics and ${parsedAftercare.length} aftercare providers`,
+      });
+    } catch (error) {
+      if (import.meta.env.DEV) {
+        console.error("Search error:", error);
+      }
+      toast({
+        title: "Search Failed",
+        description: "Unable to fetch results. Please check your API key and try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const generateLeadId = () => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    const hours = String(now.getHours()).padStart(2, '0');
+    const minutes = String(now.getMinutes()).padStart(2, '0');
+    return `SP-${year}${month}${day}-${hours}${minutes}`;
+  };
+
+  const handleConversationInput = (value: string) => {
+    setInputValue('');
+    
+    switch (conversationStage) {
+      case 'askConnect':
+        if (value.toLowerCase().includes('yes') || value.toLowerCase().includes('connect')) {
+          setConversationStage('collectingName');
+        } else {
+          setConversationStage('results');
+        }
+        break;
+        
+      case 'collectingName':
+        setLeadData(prev => ({ ...prev, name: value }));
+        setConversationStage('collectingEmail');
+        break;
+        
+      case 'collectingEmail':
+        try {
+          const validatedEmail = emailSchema.parse(value);
+          setLeadData(prev => ({ ...prev, email: validatedEmail }));
+          setConversationStage('collectingLocation');
+        } catch (error) {
+          if (error instanceof z.ZodError) {
+            toast({
+              title: "Invalid Email",
+              description: error.errors[0].message,
+              variant: "destructive",
+            });
+          }
+        }
+        break;
+        
+      case 'collectingLocation':
+        setLeadData(prev => ({ ...prev, location: value }));
+        setConversationStage('collectingProcedure');
+        break;
+        
+      case 'collectingProcedure':
+        setLeadData(prev => ({ ...prev, procedure: value }));
+        setConversationStage('collectingConsent');
+        break;
+        
+      case 'collectingConsent':
+        if (value.toLowerCase().includes('yes') || value.toLowerCase().includes('agree') || value.toLowerCase().includes('confirm')) {
+          const newLeadId = generateLeadId();
+          
+          // Store lead in database
+          const leadToStore = {
+            lead_id: newLeadId,
+            user_id: user?.id || null,
+            name: leadData.name,
+            email: leadData.email,
+            location: leadData.location,
+            procedure: leadData.procedure,
+            consent_given: true,
+            user_agent: navigator.userAgent,
+          };
+
+          supabase
+            .from('leads')
+            .insert(leadToStore)
+            .then(({ error }) => {
+              if (error) {
+                // Only log error code in development, never PII/PHI
+                if (import.meta.env.DEV) {
+                  console.error('Lead storage error code:', error.code);
+                }
+                
+                toast({
+                  title: "Unable to Save",
+                  description: "Please check your connection and try again.",
+                  variant: "destructive",
+                });
+              }
+            });
+
+          setLeadData(prev => ({ 
+            ...prev, 
+            consent: true,
+            leadId: newLeadId
+          }));
+          setConversationStage('summary');
+        } else {
+          toast({
+            title: "Consent Required",
+            description: "We need your consent to connect you with clinics",
+            variant: "destructive",
+          });
+        }
+        break;
+        
+      default:
+        break;
+    }
+  };
+
+  const resetConversation = () => {
+    setConversationStage('initial');
+    setLeadData({
+      name: '',
+      email: '',
+      location: '',
+      procedure: '',
+      consent: false,
+      leadId: ''
+    });
+    setInputValue('');
+    setClinics([]);
+    setAftercareProviders([]);
+  };
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* User Menu Bar */}
+      <div className="bg-card border-b px-4 py-3">
+        <div className="max-w-6xl mx-auto flex justify-between items-center">
+          <div className="flex items-center gap-2">
+            <Heart className="h-5 w-5 text-primary" />
+            <span className="font-semibold">SafePath</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <LanguageSwitcher />
+            {user ? (
+              <>
+                <div className="flex items-center gap-2 text-sm">
+                  <UserIcon className="h-4 w-4" />
+                  <span className="text-muted-foreground">{user.email}</span>
+                </div>
+                <Button variant="outline" size="sm" onClick={handleSignOut}>
+                  <LogOut className="h-4 w-4 mr-2" />
+                  {t('nav.signOut')}
+                </Button>
+              </>
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => navigate("/auth")}>
+                {t('nav.signIn')}
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Hero Section */}
+      <section className="bg-gradient-to-br from-primary/10 via-background to-accent/10 py-20 px-4">
+        <div className="max-w-6xl mx-auto text-center">
+          <div className="inline-flex items-center gap-2 bg-card px-4 py-2 rounded-full mb-6 shadow-sm">
+            <Shield className="h-4 w-4 text-primary" />
+            <span className="text-sm font-medium text-muted-foreground">Trusted Medical Travel Platform</span>
+          </div>
+
+          <h1 className="text-4xl md:text-6xl font-bold text-foreground mb-4">
+            {t('hero.title')}
+          </h1>
+
+          <p className="text-2xl md:text-3xl font-semibold text-primary mb-6">
+            Global care. Local recovery.
+          </p>
+
+          <p className="text-xl text-muted-foreground mb-12 max-w-2xl mx-auto">
+            {t('hero.subtitle')}
+          </p>
+
+          {/* Search Form */}
+          <Card className="max-w-3xl mx-auto shadow-lg">
+            <CardContent className="pt-6">
+              <form onSubmit={handleSearch} className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="procedure">{t('search.procedure')}</Label>
+                    <Input
+                      id="procedure"
+                      placeholder={t('search.procedurePlaceholder')}
+                      value={procedure}
+                      onChange={(e) => setProcedure(e.target.value)}
+                      list="procedures"
+                    />
+                    <datalist id="procedures">
+                      {POPULAR_PROCEDURES.map((proc) => (
+                        <option key={proc} value={proc} />
+                      ))}
+                    </datalist>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="country">{t('search.country')}</Label>
+                    <Select value={country} onValueChange={setCountry}>
+                      <SelectTrigger id="country">
+                        <SelectValue placeholder={t('search.countryPlaceholder')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {POPULAR_DESTINATIONS.map((dest) => (
+                          <SelectItem key={dest} value={dest}>
+                            {dest}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="homeCity">{t('search.homeCity')}</Label>
+                    <Input
+                      id="homeCity"
+                      placeholder={t('search.homeCityPlaceholder')}
+                      value={homeCity}
+                      onChange={(e) => setHomeCity(e.target.value)}
+                      list="cities"
+                    />
+                    <datalist id="cities">
+                      {POPULAR_CITIES.map((city) => (
+                        <option key={city} value={city} />
+                      ))}
+                    </datalist>
+                  </div>
+                </div>
+
+                <Button type="submit" size="lg" className="w-full" disabled={loading}>
+                  <Search className="mr-2 h-5 w-5" />
+                  {loading ? t('search.searching') : t('search.searchButton')}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
+      </section>
+
+      {/* Features */}
+      <section className="py-16 px-4 border-b">
+        <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="text-center">
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-primary/10 mb-4">
+              <Plane className="h-6 w-6 text-primary" />
+            </div>
+            <h3 className="font-semibold mb-2">Verified Clinics</h3>
+            <p className="text-sm text-muted-foreground">Access accredited medical facilities worldwide</p>
+          </div>
+
+          <div className="text-center">
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-accent/10 mb-4">
+              <Heart className="h-6 w-6 text-accent" />
+            </div>
+            <h3 className="font-semibold mb-2">Local Aftercare</h3>
+            <p className="text-sm text-muted-foreground">Find trusted post-operative care near you</p>
+          </div>
+
+          <div className="text-center">
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-primary/10 mb-4">
+              <Shield className="h-6 w-6 text-primary" />
+            </div>
+            <h3 className="font-semibold mb-2">Transparent Pricing</h3>
+            <p className="text-sm text-muted-foreground">Clear cost estimates before you travel</p>
+          </div>
+        </div>
+      </section>
+
+      {/* Results Section */}
+      {(clinics.length > 0 || aftercareProviders.length > 0) && (
+        <section className="py-16 px-4 bg-muted/30">
+          <div className="max-w-6xl mx-auto">
+            
+            {/* SafePath Conversation Layer */}
+            {conversationStage !== 'initial' && conversationStage !== 'results' && (
+              <Card className="mb-8 border-primary/20 shadow-lg">
+                <CardHeader className="bg-primary/5">
+                  <CardTitle className="flex items-center gap-2">
+                    <Heart className="h-5 w-5 text-primary" />
+                    SafePath Assistant
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="pt-6">
+                  {conversationStage === 'askConnect' && (
+                    <div className="space-y-4">
+                      <p className="text-lg">
+                        Would you like us to connect you with one of these clinics to receive a quote or consultation?
+                      </p>
+                      <div className="flex gap-3">
+                        <Button onClick={() => handleConversationInput('yes')}>
+                          Yes, Connect Me
+                        </Button>
+                        <Button variant="outline" onClick={() => setConversationStage('results')}>
+                          Not Right Now
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {conversationStage === 'collectingName' && (
+                    <div className="space-y-4">
+                      <Label className="text-lg">Please provide your full name:</Label>
+                      <div className="flex gap-3">
+                        <Input
+                          placeholder="John Doe"
+                          value={inputValue}
+                          onChange={(e) => setInputValue(e.target.value)}
+                          onKeyDown={(e) => e.key === 'Enter' && inputValue.trim() && handleConversationInput(inputValue)}
+                        />
+                        <Button onClick={() => inputValue.trim() && handleConversationInput(inputValue)}>
+                          Next
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {conversationStage === 'collectingEmail' && (
+                    <div className="space-y-4">
+                      <Label className="text-lg">What's your email address?</Label>
+                      <div className="flex gap-3">
+                        <Input
+                          type="email"
+                          placeholder="john@example.com"
+                          value={inputValue}
+                          onChange={(e) => setInputValue(e.target.value)}
+                          onKeyDown={(e) => e.key === 'Enter' && inputValue.trim() && handleConversationInput(inputValue)}
+                        />
+                        <Button onClick={() => inputValue.trim() && handleConversationInput(inputValue)}>
+                          Next
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {conversationStage === 'collectingLocation' && (
+                    <div className="space-y-4">
+                      <Label className="text-lg">Where is your home city or country?</Label>
+                      <div className="flex gap-3">
+                        <Input
+                          placeholder="London, UK"
+                          value={inputValue}
+                          onChange={(e) => setInputValue(e.target.value)}
+                          onKeyDown={(e) => e.key === 'Enter' && inputValue.trim() && handleConversationInput(inputValue)}
+                        />
+                        <Button onClick={() => inputValue.trim() && handleConversationInput(inputValue)}>
+                          Next
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {conversationStage === 'collectingProcedure' && (
+                    <div className="space-y-4">
+                      <Label className="text-lg">What procedure are you interested in?</Label>
+                      <div className="flex gap-3">
+                        <Input
+                          placeholder="Hair Transplant"
+                          value={inputValue}
+                          onChange={(e) => setInputValue(e.target.value)}
+                          onKeyDown={(e) => e.key === 'Enter' && inputValue.trim() && handleConversationInput(inputValue)}
+                        />
+                        <Button onClick={() => inputValue.trim() && handleConversationInput(inputValue)}>
+                          Next
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {conversationStage === 'collectingConsent' && (
+                    <div className="space-y-4">
+                      <div className="p-4 bg-muted rounded-lg">
+                        <p className="font-medium mb-2">✅ Consent Confirmation</p>
+                        <p className="text-sm text-muted-foreground">
+                          I agree for SafePath to securely share my details with verified partner clinics for quote or contact purposes.
+                        </p>
+                      </div>
+                      <div className="flex gap-3">
+                        <Button onClick={() => handleConversationInput('yes')}>
+                          I Agree
+                        </Button>
+                        <Button variant="outline" onClick={resetConversation}>
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {conversationStage === 'summary' && (
+                    <div className="space-y-6">
+                      <div className="space-y-4">
+                        <h3 className="text-xl font-semibold">Lead Summary</h3>
+                        <div className="grid gap-3 p-4 bg-muted rounded-lg">
+                          <div className="flex items-start gap-2">
+                            <span className="font-medium min-w-[120px]">Name:</span>
+                            <span>{leadData.name}</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <Mail className="h-4 w-4 mt-1 text-muted-foreground" />
+                            <span className="font-medium min-w-[110px]">Email:</span>
+                            <span>{leadData.email}</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <MapPin className="h-4 w-4 mt-1 text-muted-foreground" />
+                            <span className="font-medium min-w-[110px]">Location:</span>
+                            <span>{leadData.location}</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <Heart className="h-4 w-4 mt-1 text-muted-foreground" />
+                            <span className="font-medium min-w-[110px]">Procedure:</span>
+                            <span>{leadData.procedure}</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <Shield className="h-4 w-4 mt-1 text-muted-foreground" />
+                            <span className="font-medium min-w-[110px]">Consent:</span>
+                            <span className="text-green-600 font-medium">✓ Confirmed</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <span className="font-medium min-w-[120px]">Lead ID:</span>
+                            <span className="font-mono text-sm">{leadData.leadId}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="p-4 bg-primary/5 border border-primary/20 rounded-lg">
+                        <p className="mb-4">
+                          Thank you! Your information has been saved. We'll forward your inquiry to verified partner clinics, and you'll receive a reply within 1–2 business days.
+                        </p>
+                        <Button onClick={resetConversation} className="w-full">
+                          Start New Search
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="mt-6 pt-4 border-t text-xs text-muted-foreground">
+                    ⚠️ All information is for general informational purposes only and not medical advice.
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+            {/* Clinics */}
+            {clinics.length > 0 && (
+              <div className="mb-16">
+                <h2 className="text-3xl font-bold mb-8 flex items-center gap-2">
+                  <Plane className="h-8 w-8 text-primary" />
+                  Recommended Clinics Abroad
+                </h2>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {clinics.map((clinic, index) => (
+                    <Card key={index} className="hover:shadow-lg transition-shadow">
+                      <CardHeader>
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1">
+                            <CardTitle className="text-xl mb-2">{clinic.name}</CardTitle>
+                            <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
+                              <MapPin className="h-4 w-4" />
+                              {clinic.city}{clinic.country && ` ${clinic.country}`}
+                            </div>
+                            <div className="inline-block bg-primary/10 text-primary px-3 py-1 rounded-full text-xs font-medium">
+                              {clinic.category}
+                            </div>
+                          </div>
+                        </div>
+                      </CardHeader>
+
+                      <CardContent className="space-y-4">
+                        <div>
+                          <h4 className="font-semibold text-sm mb-2">Accreditations</h4>
+                          <div className="flex gap-2 flex-wrap">
+                            {clinic.accreditations.map((acc, i) => (
+                              <span key={i} className="bg-accent/10 text-accent px-2 py-1 rounded text-xs font-medium">
+                                {acc}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <h4 className="font-semibold text-sm mb-1">Estimated Cost</h4>
+                          <p className="text-primary font-semibold">{clinic.costRange}</p>
+                        </div>
+
+                        <div>
+                          <h4 className="font-semibold text-sm mb-1">Summary</h4>
+                          <TruncatedMarkdown content={clinic.summary} maxLength={200} />
+                        </div>
+
+                        <div className="flex items-center gap-4 flex-wrap">
+                          {clinic.website && validateUrl(clinic.website) && (
+                            <a
+                              href={validateUrl(clinic.website)!}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-sm text-primary hover:underline font-medium"
+                            >
+                              <ExternalLink className="h-4 w-4" />
+                              Visit Website
+                            </a>
+                          )}
+
+                          {clinic.citations && clinic.citations.length > 0 && (
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-muted-foreground">Sources:</span>
+                              {clinic.citations.slice(0, 3).map((citation, i) => {
+                                const validUrl = validateUrl(citation);
+                                return validUrl ? (
+                                  <a
+                                    key={i}
+                                    href={validUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-xs text-primary hover:underline"
+                                  >
+                                    [{i + 1}]
+                                  </a>
+                                ) : null;
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Aftercare Providers */}
+            {aftercareProviders.length > 0 && (
+              <div>
+                <h2 className="text-3xl font-bold mb-8 flex items-center gap-2">
+                  <Heart className="h-8 w-8 text-accent" />
+                  Local Aftercare in {homeCity}
+                </h2>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {aftercareProviders.map((provider, index) => (
+                    <Card key={index} className="hover:shadow-lg transition-shadow">
+                      <CardHeader>
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1">
+                            <CardTitle className="text-xl mb-2">{provider.name}</CardTitle>
+                            <div className="inline-block bg-accent/10 text-accent px-3 py-1 rounded-full text-xs font-medium mb-3">
+                              {provider.type}
+                            </div>
+                          </div>
+                          {provider.rating && (
+                            <div className="flex items-center gap-1 bg-primary/10 px-2 py-1 rounded">
+                              <Star className="h-4 w-4 fill-primary text-primary" />
+                              <span className="text-sm font-semibold text-primary">{provider.rating}</span>
+                            </div>
+                          )}
+                        </div>
+                      </CardHeader>
+
+                      <CardContent className="space-y-4">
+                        <div className="space-y-2">
+                          {provider.phone && (
+                            <div className="flex items-center gap-2 text-sm">
+                              <Phone className="h-4 w-4 text-muted-foreground" />
+                              <a href={`tel:${provider.phone}`} className="text-primary hover:underline">
+                                {provider.phone}
+                              </a>
+                            </div>
+                          )}
+
+                          {provider.email && (
+                            <div className="flex items-center gap-2 text-sm">
+                              <Mail className="h-4 w-4 text-muted-foreground" />
+                              <a href={`mailto:${provider.email}`} className="text-primary hover:underline">
+                                {provider.email}
+                              </a>
+                            </div>
+                          )}
+                        </div>
+
+                        <div>
+                          <h4 className="font-semibold text-sm mb-1">Services</h4>
+                          <TruncatedMarkdown content={provider.description} maxLength={200} />
+                        </div>
+
+                        <div className="flex items-center gap-4 flex-wrap">
+                          {provider.website && validateUrl(provider.website) && (
+                            <a
+                              href={validateUrl(provider.website)!}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-sm text-primary hover:underline font-medium"
+                            >
+                              <ExternalLink className="h-4 w-4" />
+                              Visit Website
+                            </a>
+                          )}
+
+                          {provider.citations && provider.citations.length > 0 && (
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-muted-foreground">Sources:</span>
+                              {provider.citations.slice(0, 3).map((citation, i) => {
+                                const validUrl = validateUrl(citation);
+                                return validUrl ? (
+                                  <a
+                                    key={i}
+                                    href={validUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-xs text-primary hover:underline"
+                                  >
+                                    [{i + 1}]
+                                  </a>
+                                ) : null;
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+};
+
+export default Index;
